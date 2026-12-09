@@ -74,18 +74,21 @@ export class OAuthStore {
     this.loaded = true;
   }
 
-  private prune(): void {
+  private clientIdsInUse(): string[] {
+    return [this.state.codes, this.state.accessTokens, this.state.refreshTokens].flatMap((bucket) =>
+      Object.values(bucket).map((entry) => entry.clientId),
+    );
+  }
+
+  /** `usedBefore`: a refresh consumes the client's only token just before issuing the next one. */
+  private prune(usedBefore: string[]): void {
     const now = this.now();
     for (const bucket of [this.state.codes, this.state.accessTokens, this.state.refreshTokens]) {
       for (const [key, entry] of Object.entries(bucket)) {
         if (entry.expiresAt <= now) delete bucket[key];
       }
     }
-    const used = new Set(
-      [this.state.codes, this.state.accessTokens, this.state.refreshTokens].flatMap((bucket) =>
-        Object.values(bucket).map((entry) => entry.clientId),
-      ),
-    );
+    const used = new Set([...usedBefore, ...this.clientIdsInUse()]);
     for (const [id, client] of Object.entries(this.state.clients)) {
       const issuedAtMs = (client.client_id_issued_at ?? 0) * 1000;
       if (!used.has(id) && issuedAtMs + UNUSED_CLIENT_TTL_MS <= now) delete this.state.clients[id];
@@ -95,8 +98,9 @@ export class OAuthStore {
   private async mutate<T>(fn: () => T): Promise<T> {
     const run = async (): Promise<T> => {
       await this.load();
+      const usedBefore = this.clientIdsInUse();
       const result = fn();
-      this.prune();
+      this.prune(usedBefore);
       await writeJsonAtomic(this.path, this.state);
       return result;
     };
