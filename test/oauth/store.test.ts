@@ -48,4 +48,15 @@ describe('OAuthStore', () => {
     expect(await store.getClient('B')).toBeDefined();
     expect(await store.getClient('C')).toBeDefined();
   });
+
+  it('a refresh after a day keeps the client its new tokens belong to', async () => {
+    const store = new OAuthStore(join(dir, 's.json'), () => now);
+    await store.saveClient(client('A', now));
+    const first = await store.issueTokens({ clientId: 'A', scopes: [], userId: 'u' }, HOUR, 30 * 24 * HOUR);
+    now += 25 * HOUR;
+    // Same order as exchangeRefreshToken: consume the old token, then issue new ones.
+    expect(await store.consumeRefreshToken(first.refreshToken)).toBeDefined();
+    await store.issueTokens({ clientId: 'A', scopes: [], userId: 'u' }, HOUR, 30 * 24 * HOUR);
+    expect(await store.getClient('A')).toBeDefined();
+  });
 });
