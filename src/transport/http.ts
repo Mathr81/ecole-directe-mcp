@@ -22,11 +22,14 @@ import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from '@modelconte
 import { buildServer, type ToolContext } from '../mcp/server.js';
 import { EcoleDirecteOAuthProvider, LOGIN_PATH, SUPPORTED_SCOPES, TWO_FACTOR_PATH } from '../oauth/provider.js';
 import { MISSING_KEY_MESSAGE, type MultiUser } from '../users/multiUser.js';
+import type { UserRuntime } from '../users/userRuntimes.js';
 import { mountAdmin } from '../admin/admin.js';
+import { mountApi } from '../api/api.js';
+import { createSessionBox } from '../client/sessionBox.js';
 import { renderLanding } from '../ui/landing.js';
 import { PUBLIC_DIR, STATIC_PREFIX } from '../ui/html.js';
 import { isAuthorized } from './httpAuth.js';
-import { DOWNLOAD_PATH_PREFIX, DownloadLinks } from './downloadLinks.js';
+import { DOWNLOAD_PATH_PREFIX, DownloadLinks, sendDownload } from './downloadLinks.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type { HealthState, SessionMonitor } from '../health/sessionMonitor.js';
 
@@ -127,13 +130,13 @@ export async function startHttpServer(
       res.status(404).json({ error: 'not_found' });
       return;
     }
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
-    res.sendFile(file.path, { dotfiles: 'allow' }, (error) => {
-      if (error && !res.headersSent) next(error);
+    sendDownload(res, file).catch((error) => {
+      if (!res.headersSent) next(error);
     });
   });
+
+  // Stylesheet, script and fonts of the web pages; nothing else lives in public/.
+  app.use(STATIC_PREFIX, express.static(PUBLIC_DIR, { index: false, maxAge: '1d', fallthrough: true }));
 
   let oauthGuard: ReturnType<typeof requireBearerAuth> | undefined;
   let resourceMetadataUrl = '';
@@ -146,9 +149,6 @@ export async function startHttpServer(
       resourceUrl: oauth.publicUrl,
       adminUrl: new URL('/admin', resourceUrl.origin).href,
     });
-
-    // Stylesheet, script and fonts of the pages below; nothing else lives in public/.
-    app.use(STATIC_PREFIX, express.static(PUBLIC_DIR, { index: false, maxAge: '1d', fallthrough: true }));
 
     const landing = renderLanding({ mcpUrl: oauth.publicUrl, readOnly: context.config.readOnly });
     app.get('/', (_req, res) => {
@@ -242,6 +242,10 @@ export async function startHttpServer(
         .json({ error: 'invalid_token' });
       return null;
     }
+    return runtimeContext(multiUser, runtime);
+  }
+
+  function runtimeContext(multiUser: MultiUser, runtime: UserRuntime): ToolContext {
     return {
       ...context,
       client: runtime.client,
@@ -259,6 +263,20 @@ export async function startHttpServer(
     };
     run().catch(next);
   });
+
+  /** The API is the owner's alone; without a usable owner, it reports a missing session. */
+  async function ownerContext(): Promise<ToolContext> {
+    const { multiUser } = options;
+    if (!multiUser) return context;
+    const owner = await multiUser.users.owner();
+    const runtime = owner ? await multiUser.runtimes.get(owner.userId) : null;
+    return runtime ? runtimeContext(multiUser, runtime) : { ...context, sessionBox: createSessionBox(null, async () => {}) };
+  }
+
+  let publicOrigin = '';
+  if (authToken) {
+    mountApi(app, { authToken, readOnly: context.config.readOnly, context: ownerContext, origin: () => publicOrigin });
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'not_found' });
@@ -286,7 +304,8 @@ export async function startHttpServer(
   }
   // The public origin when there is one — reachable from anywhere, tailnet
   // included — otherwise the first address clients are allowed to use.
-  downloadLinks = new DownloadLinks(oauth.publicUrl ? new URL(oauth.publicUrl).origin : `http://${allowedHosts[0]}`);
+  publicOrigin = oauth.publicUrl ? new URL(oauth.publicUrl).origin : `http://${allowedHosts[0]}`;
+  downloadLinks = new DownloadLinks(publicOrigin);
 
   return {
     server,

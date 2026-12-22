@@ -69,6 +69,42 @@ exclues. Vérifié sur une année archivée : le calcul retombe exactement sur l
 moyennes officielles publiées. Celles-ci sont renvoyées à côté une fois la
 période close.
 
+## API REST
+
+Pour les scripts, le transport HTTP sert aussi les mêmes données en JSON, sans
+MCP. Le jeton est `MCP_AUTH_TOKEN`, et l'API agit toujours sur le compte du
+propriétaire : les jetons OAuth des connecteurs y sont refusés.
+
+    export ED_API=http://<ip-tailscale>:<port>/api/v1
+    export ED_TOKEN=<MCP_AUTH_TOKEN>
+
+    curl "$ED_API/grades" -H "Authorization: Bearer $ED_TOKEN"
+
+    curl -X PATCH "$ED_API/homework/51877" -H "Authorization: Bearer $ED_TOKEN" \
+      -H 'Content-Type: application/json' -d '{"done":true}'
+
+**Documentation complète** : `/api/docs` sur le serveur (paramètres, champs des
+réponses, erreurs, scripts Python et JavaScript). `/api/openapi.json` s'importe
+dans Postman ou Bruno. Les deux se lisent sans jeton et sont générés depuis la
+table de routes, `src/api/routes.ts` : pour ajouter une route, il suffit de l'y
+décrire.
+
+| Route | Rôle |
+| --- | --- |
+| `GET /status` | État de la session |
+| `GET /grades`, `GET /averages` | Notes et moyennes (`schoolYear`) |
+| `GET /homework`, `GET /timetable` | Devoirs et emploi du temps (`fromDate`, `toDate`) |
+| `PATCH /homework/{id}` | Cocher ou décocher un devoir, `{"done": true}` |
+| `GET /school-life`, `GET /class-life`, `GET /timeline` | Vie scolaire, vie de la classe, fil d'actualité |
+| `GET /messages`, `GET /messages/{id}` | Messagerie, en lecture seule |
+| `GET /documents`, `GET /documents/download`, `GET /documents/text` | Liste, fichier, texte d'un fichier |
+| `GET /workspaces`, `GET /workspaces/{id}/files` | Espaces de travail et leurs fichiers |
+
+L'écriture répond 403 avec `READ_ONLY=true`, la valeur par défaut en HTTP.
+Après 20 jetons refusés en 15 minutes, une adresse IP est bloquée jusqu'à la
+fin de ces 15 minutes. Pour appeler l'API depuis internet, il faut l'ouvrir
+dans le proxy : voir [Ce qui limite les dégâts](#ce-qui-limite-les-dégâts).
+
 ## Variables d'environnement
 
 - `SESSION_PATH` — chemin du fichier de session (défaut `~/.config/ecoledirecte-mcp/session.json`)
@@ -79,7 +115,7 @@ période close.
 
 Transport HTTP uniquement :
 
-- `MCP_AUTH_TOKEN` — **obligatoire**, le serveur refuse de démarrer sans (`openssl rand -hex 32`)
+- `MCP_AUTH_TOKEN` — jeton fixe (`openssl rand -hex 32`), **obligatoire sans OAuth**. Il ouvre aussi l'[API REST](#api-rest), absente s'il est vide
 - `MCP_HTTP_HOST` — adresse d'écoute (défaut `127.0.0.1`, jamais `0.0.0.0`)
 - `MCP_HTTP_PORT` — port (défaut `8787`)
 - `MCP_ALLOWED_HOSTS` — en-têtes `Host` acceptés, séparés par des virgules (défaut : l'adresse d'écoute)
@@ -260,6 +296,12 @@ proxy_read_timeout 3600s;
 # Ouverts par le navigateur : accueil, styles, autorisation OAuth, connexion
 # École Directe, admin et liens de téléchargement.
 location ~ ^/(|static/[A-Za-z0-9._/-]+|authorize|oauth/(login|qcm)|admin(/.*)?|downloads/[A-Za-z0-9_-]+)$ {
+  include conf.d/include/proxy.conf;
+}
+
+# API REST pour tes scripts, protégée par MCP_AUTH_TOKEN. À retirer si le
+# tailnet te suffit.
+location ^~ /api/ {
   include conf.d/include/proxy.conf;
 }
 

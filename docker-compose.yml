@@ -15,7 +15,8 @@ services:
     environment:
       # At least one authentication method is required; the server refuses to
       # start with neither.
-      # Fixed token, for your own machines. Generate: openssl rand -hex 32
+      # Fixed token, for your own machines and the REST API (/api/docs).
+      # Generate: openssl rand -hex 32
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       # OAuth, required for a Claude.ai custom connector. MCP_PUBLIC_URL is the
       # exact URL typed into Claude, path included.
