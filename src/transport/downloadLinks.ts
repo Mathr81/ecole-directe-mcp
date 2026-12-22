@@ -13,6 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Response } from 'express';
 
 export const DOWNLOAD_PATH_PREFIX = '/downloads/';
 
@@ -82,4 +83,14 @@ export async function purgeOldFiles(dir: string, maxAgeMs: number, now: () => nu
     const info = await stat(path).catch(() => null);
     if (info?.isFile() && info.mtimeMs < now() - maxAgeMs) await rm(path, { force: true });
   }
+}
+
+/** Sends the file as an attachment; settles once the response is over, so the file can then be deleted. */
+export function sendDownload(res: Response, file: DownloadableFile): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  return new Promise((resolve, reject) => {
+    res.sendFile(file.path, { dotfiles: 'allow' }, (error) => (error ? reject(error) : resolve()));
+  });
 }

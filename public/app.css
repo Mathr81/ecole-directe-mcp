@@ -414,3 +414,32 @@ code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- API docs ---------- */
+.docs { padding-bottom: clamp(3rem, 9vh, 5.5rem); }
+.docs .wrap { display: grid; gap: 1.2rem; grid-template-columns: minmax(0, 1fr); }
+.docs section { display: grid; gap: 1rem; padding-top: 2rem; grid-template-columns: minmax(0, 1fr); }
+.docs p, .docs ul { margin: 0; max-width: 46rem; }
+.docs ul { padding-left: 1.2rem; display: grid; gap: .4rem; }
+.docs h4 { margin: .4rem 0 0; font: 700 1rem var(--body); }
+.docs code { overflow-wrap: anywhere; }
+.docs .route { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); background: var(--card); border: var(--edge); border-radius: var(--radius); padding: 1.2rem 1.3rem; scroll-margin-top: 1rem; }
+.docs .route-path { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+.docs summary { cursor: pointer; font-weight: 700; padding: .3rem 0; }
+.docs details > div { display: grid; gap: .8rem; padding-top: .6rem; grid-template-columns: minmax(0, 1fr); }
+.docs .snippet { position: relative; }
+.docs pre { margin: 0; overflow-x: auto; background: var(--paper); border: 1.5px solid var(--line); border-radius: 12px; padding: .9rem 1rem; padding-right: 6.5rem; line-height: 1.5; }
+.docs pre code { overflow-wrap: normal; }
+.docs section:not(:has(.route)) > .snippet pre { background: var(--card); }
+.docs .snippet .btn { position: absolute; top: .5rem; right: .5rem; }
+.docs .table { overflow-x: auto; }
+.docs table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.docs th, .docs td { text-align: left; vertical-align: top; padding: .5rem .8rem .5rem 0; border-bottom: 1.5px solid var(--mist); }
+.docs td:first-child code { overflow-wrap: normal; white-space: nowrap; }
+.docs td:last-child { min-width: 11rem; }
+@media (max-width: 640px) {
+  /* Over the code, the button would hide it. */
+  .docs .snippet { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
+  .docs .snippet .btn { position: static; justify-self: start; }
+  .docs pre { padding-right: 1rem; }
+}
